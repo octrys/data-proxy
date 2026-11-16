@@ -140,6 +140,9 @@ export class HttpsProxy {
     private registerResponseListener(): void {
         this.proxy.on("proxyRes", (proxyRes, request, response) => {
             this.logger.log(`<== ${request.method} ${request.headers.host}${request.url}`);
+            if (this.intercept) {
+                this.copyUpstreamHead(proxyRes, response);
+            }
             if (this.isIgnored(request.url)) {
                 if (this.intercept) {
                     proxyRes.pipe(response);
@@ -155,6 +158,17 @@ export class HttpsProxy {
                 void this.finishResponse(request, response, Buffer.concat(chunks));
             });
         });
+    }
+
+    // With selfHandleResponse, http-proxy skips its own status/header copy, so
+    // do it here. Handlers that rewrite the body must fix content-length.
+    private copyUpstreamHead(proxyRes: IncomingMessage, response: ServerResponse): void {
+        response.statusCode = proxyRes.statusCode ?? 502;
+        for (const [name, value] of Object.entries(proxyRes.headers)) {
+            if (value !== undefined) {
+                response.setHeader(name, value);
+            }
+        }
     }
 
     private async finishResponse(request: IncomingMessage, response: ServerResponse, raw: Buffer): Promise<void> {
