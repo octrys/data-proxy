@@ -13,7 +13,7 @@ const main = async (): Promise<void> => {
     const httpsProxy = new HttpsProxy(handler, {
         dns: config.dns,
         host: config.host,
-        intercept: false,
+        intercept: true,
         verbose: true,
         // Clients that send no SNI get this cert instead of the generic one.
         defaultDomain: DOMAIN,
@@ -21,7 +21,7 @@ const main = async (): Promise<void> => {
     });
     await httpProxy.start();
     await httpsProxy.start();
-    logger.log(`oldverso proxy running for ${DOMAIN} (observe + log)`);
+    logger.log(`oldverso proxy running for ${DOMAIN} (strip html comments)`);
 };
 
 main().catch((error) => {
