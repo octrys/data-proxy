@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "http";
 import express from "express";
 import httpProxy from "http-proxy";
 import { Logger } from "./logger";
+import { close, listen } from "./serverLifecycle";
 
 type ProxyServer = httpProxy<IncomingMessage, ServerResponse>;
 
@@ -29,6 +30,7 @@ export class HttpProxy {
     private readonly caName: string;
     private readonly intercept: boolean;
     private server?: http.Server;
+    private caServer?: http.Server;
 
     constructor(options: HttpProxyOptions = {}) {
         this.port = options.port ?? 80;
@@ -42,19 +44,25 @@ export class HttpProxy {
     }
 
     public async start(): Promise<void> {
-        this.serveCaCertificate();
+        await this.serveCaCertificate();
         this.proxy.on("error", (error) => this.logger.log(`proxy error => ${error}`, "error"));
-        const server = http.createServer((request, response) => this.handleRequest(request, response));
-        await new Promise<void>((resolve) => {
-            this.server = server;
-            server.listen(this.port, this.host, () => {
-                this.logger.log(`http proxy listening on ${this.host}:${this.port}`);
-                resolve();
-            });
-        });
+        this.server = http.createServer((request, response) => this.handleRequest(request, response));
+        await listen(this.server, this.port, this.host);
+        this.logger.log(`http proxy listening on ${this.host}:${this.port}`);
+    }
+
+    public async stop(): Promise<void> {
+        await Promise.all([close(this.server), close(this.caServer)]);
+        this.proxy.close();
     }
 
     private handleRequest(request: IncomingMessage, response: ServerResponse): void {
+        // HTTP/1.0 clients may omit Host, which would make the target
+        // "http://undefined".
+        if (!request.headers.host) {
+            response.writeHead(400).end("missing Host header");
+            return;
+        }
         const target = `http://${request.headers.host}`;
         this.logger.log(`http => ${request.method} ${target}${request.url}`);
         this.proxy.web(request, response, {
@@ -63,15 +71,15 @@ export class HttpProxy {
         });
     }
 
-    private serveCaCertificate(): void {
+    private async serveCaCertificate(): Promise<void> {
         const app = express();
         const fileName = `${this.caName}.crt`;
         const filePath = path.resolve(this.caDir, fileName);
         app.get(`/${fileName}`, (_request, response) => {
             response.sendFile(filePath);
         });
-        app.listen(this.caPort, this.host, () => {
-            this.logger.log(`ca download server listening on ${this.host}:${this.caPort}`);
-        });
+        this.caServer = http.createServer(app);
+        await listen(this.caServer, this.caPort, this.host);
+        this.logger.log(`ca download server listening on ${this.host}:${this.caPort}`);
     }
 }

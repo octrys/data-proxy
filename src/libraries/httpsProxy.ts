@@ -7,6 +7,7 @@ import type { LookupFunction } from "net";
 import httpProxy from "http-proxy";
 import { CertManager } from "./certManager";
 import { Logger } from "./logger";
+import { close, listen } from "./serverLifecycle";
 import { decodeWsTextFrame, type WsDirection } from "./wsFrame";
 import type { InterceptHandler } from "./interceptHandler";
 
@@ -90,16 +91,22 @@ export class HttpsProxy {
                 agent: this.agent
             });
         });
-        await new Promise<void>((resolve) => {
-            this.server = server;
-            server.listen(this.port, this.host, () => {
-                this.logger.log(`https proxy listening on ${this.host}:${this.port}`);
-                resolve();
-            });
-        });
+        this.server = server;
+        await listen(server, this.port, this.host);
+        this.logger.log(`https proxy listening on ${this.host}:${this.port}`);
+    }
+
+    public async stop(): Promise<void> {
+        await close(this.server);
+        this.proxy.close();
+        this.agent.destroy();
     }
 
     private handleRequest(request: IncomingMessage, response: ServerResponse): void {
+        if (!request.headers.host) {
+            response.writeHead(400).end("missing Host header");
+            return;
+        }
         const target = `https://${request.headers.host}`;
         if (this.verbose) {
             this.logger.log(`https => ${request.method} ${target}${request.url}`);
