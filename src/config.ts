@@ -14,13 +14,14 @@ const DEFAULTS: AppConfig = {
 };
 
 // Loads config/default.json (relative to the working directory) and overlays it
-// on the built-in defaults. A missing file, invalid JSON, or missing keys fall
-// back to the defaults, so callers always get a fully typed config.
-export const loadConfig = (): AppConfig => {
-    if (!fs.existsSync(CONFIG_PATH)) {
+// on the built-in defaults. A missing file or missing keys fall back to the
+// defaults, so callers always get a fully typed config. Invalid JSON throws,
+// since silently running with defaults would hide a broken config.
+export const loadConfig = (configPath = CONFIG_PATH): AppConfig => {
+    if (!fs.existsSync(configPath)) {
         return DEFAULTS;
     }
-    const parsed: unknown = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+    const parsed = parseJson(configPath);
     if (typeof parsed !== "object" || parsed === null) {
         return DEFAULTS;
     }
@@ -33,4 +34,12 @@ export const loadConfig = (): AppConfig => {
         dns: dns.length > 0 ? dns : DEFAULTS.dns,
         host
     };
+};
+
+const parseJson = (configPath: string): unknown => {
+    try {
+        return JSON.parse(fs.readFileSync(configPath, "utf8"));
+    } catch (error) {
+        throw new Error(`invalid JSON in ${configPath} => ${(error as Error).message}`, { cause: error });
+    }
 };
