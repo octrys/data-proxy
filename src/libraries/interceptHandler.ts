@@ -16,8 +16,14 @@ export type InterceptHandler = {
     // Inspect or rewrite an upstream response. Return true when the handler has
     // fully written and ended the response itself; return false to let the
     // proxy forward the original body unchanged. Only meaningful when the proxy
-    // runs in intercept mode.
-    onResponse?(request: IncomingMessage, response: ServerResponse, body: string): boolean | Promise<boolean>;
+    // runs in intercept mode. body is the raw bytes decoded as UTF-8; use raw
+    // to rewrite content whose encoding must be preserved.
+    onResponse?(
+        request: IncomingMessage,
+        response: ServerResponse,
+        body: string,
+        raw: Buffer
+    ): boolean | Promise<boolean>;
 
     // Observe a decoded WebSocket text frame in either direction.
     onWsMessage?(direction: WsDirection, message: string): void;

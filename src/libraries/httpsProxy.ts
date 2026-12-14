@@ -183,7 +183,7 @@ export class HttpsProxy {
         }
         if (this.handler.onResponse) {
             try {
-                const handled = await this.handler.onResponse(request, response, body);
+                const handled = await this.handler.onResponse(request, response, body, raw);
                 if (handled) {
                     return;
                 }
