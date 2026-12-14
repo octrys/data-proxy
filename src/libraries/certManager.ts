@@ -5,6 +5,10 @@ import { Logger } from "./logger";
 
 const logger = Logger.getInstance("cert");
 
+// RFC 1123 hostname: dot-separated labels of letters, digits and hyphens.
+// The domain becomes a file name, so anything else (e.g. "../") is rejected.
+const HOSTNAME_PATTERN = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+
 export type CertManagerOptions = {
     caDir?: string; // directory holding the signing CA, default "storage/ca"
     caName?: string; // base name of the CA files, default "data-proxy"
@@ -40,6 +44,9 @@ export class CertManager {
     // Returns the paths to a CA-signed leaf cert for the domain, generating and
     // persisting it on first request.
     public generateCertificate(domain: string): CertificatePaths {
+        if (!HOSTNAME_PATTERN.test(domain)) {
+            throw new Error(`invalid domain for certificate: ${JSON.stringify(domain)}`);
+        }
         fs.mkdirSync(this.certDir, { recursive: true });
         const certPath = path.join(this.certDir, `${domain}.crt`);
         const keyPath = path.join(this.certDir, `${domain}.key`);
