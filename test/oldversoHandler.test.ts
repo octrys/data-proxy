@@ -34,7 +34,14 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
         { cert: fs.readFileSync(upstreamCert.certPath), key: fs.readFileSync(upstreamCert.keyPath) },
         (request, response) => {
             const page = PAGES[request.url ?? ""];
-            const headers: Record<string, string> = { "content-type": page.contentType };
+            const headers: Record<string, string> = {
+                "content-type": page.contentType,
+                "x-frame-options": "DENY",
+                "report-to": '{"group":"cf-nel"}',
+                nel: '{"report_to":"cf-nel"}',
+                "cf-ray": "abc-GRU",
+                "alt-svc": 'h3=":443"'
+            };
             if (page.encoding) {
                 headers["content-encoding"] = page.encoding;
             }
@@ -89,6 +96,16 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
         assert.equal(response.body.toString(), "<p>olá</p><p>b</p>");
         assert.equal(response.headers["content-length"], String(response.body.length));
         assert.equal(response.headers["transfer-encoding"], undefined);
+    });
+
+    await context.test("drops the listed headers and keeps the rest", async () => {
+        for (const url of ["/page", "/data.json"]) {
+            const response = await fetchThroughProxy(url);
+            for (const name of ["report-to", "nel", "cf-ray", "alt-svc"]) {
+                assert.equal(response.headers[name], undefined, `${url} ${name}`);
+            }
+            assert.equal(response.headers["x-frame-options"], "DENY", url);
+        }
     });
 
     await context.test("forwards HTML without comments unchanged", async () => {
