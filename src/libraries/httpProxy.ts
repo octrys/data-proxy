@@ -1,4 +1,5 @@
 import http from "http";
+import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import express from "express";
 import httpProxy from "http-proxy";
@@ -10,13 +11,14 @@ export type HttpProxyOptions = {
     port?: number; // proxy listen port, default 80
     host?: string; // bind address, default 127.0.0.1
     caPort?: number; // static server exposing the CA cert, default 3000
-    caDir?: string; // directory served on caPort, default "storage/ca"
+    caDir?: string; // directory holding the CA cert, default "storage/ca"
+    caName?: string; // base name of the CA files, default "data-proxy"
     intercept?: boolean; // buffer responses instead of streaming, default false
     logPrefix?: string; // logger prefix, default "http"
 };
 
-// Plain HTTP proxy on port 80. Also serves the CA directory over HTTP so
-// client devices can download and install the root certificate.
+// Plain HTTP proxy on port 80. Also serves the CA certificate (never the key)
+// over HTTP so client devices can download and install it.
 export class HttpProxy {
     private readonly proxy: ProxyServer;
     private readonly logger: Logger;
@@ -24,6 +26,7 @@ export class HttpProxy {
     private readonly host: string;
     private readonly caPort: number;
     private readonly caDir: string;
+    private readonly caName: string;
     private readonly intercept: boolean;
     private server?: http.Server;
 
@@ -32,6 +35,7 @@ export class HttpProxy {
         this.host = options.host ?? "127.0.0.1";
         this.caPort = options.caPort ?? 3000;
         this.caDir = options.caDir ?? "storage/ca";
+        this.caName = options.caName ?? "data-proxy";
         this.intercept = options.intercept ?? false;
         this.logger = Logger.getInstance(options.logPrefix ?? "http");
         this.proxy = httpProxy.createProxyServer();
@@ -61,7 +65,11 @@ export class HttpProxy {
 
     private serveCaCertificate(): void {
         const app = express();
-        app.use(express.static(this.caDir));
+        const fileName = `${this.caName}.crt`;
+        const filePath = path.resolve(this.caDir, fileName);
+        app.get(`/${fileName}`, (_request, response) => {
+            response.sendFile(filePath);
+        });
         app.listen(this.caPort, this.host, () => {
             this.logger.log(`ca download server listening on ${this.host}:${this.caPort}`);
         });
