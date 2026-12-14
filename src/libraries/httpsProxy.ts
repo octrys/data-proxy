@@ -145,6 +145,7 @@ export class HttpsProxy {
     private registerResponseListener(): void {
         this.proxy.on("proxyRes", (proxyRes, request, response) => {
             this.logger.log(`<== ${request.method} ${request.headers.host}${request.url}`);
+            this.removeHeaders(proxyRes);
             if (this.intercept) {
                 this.copyUpstreamHead(proxyRes, response);
             }
@@ -163,6 +164,14 @@ export class HttpsProxy {
                 void this.finishResponse(request, response, Buffer.concat(chunks));
             });
         });
+    }
+
+    // Runs before any header copy: http-proxy emits "proxyRes" before its own
+    // copy in streaming mode, and copyUpstreamHead reads the same object.
+    private removeHeaders(proxyRes: IncomingMessage): void {
+        for (const name of this.handler.removeResponseHeaders ?? []) {
+            delete proxyRes.headers[name];
+        }
     }
 
     // With selfHandleResponse, http-proxy skips its own status/header copy, so

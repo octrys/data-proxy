@@ -10,6 +10,11 @@ export type InterceptHandler = {
     // and never buffered or passed to the hooks below.
     readonly ignoreRequest?: RegExp;
 
+    // Upstream response headers (lowercase names) dropped before the response
+    // reaches the client. Applies to every response, ignored URLs included,
+    // in both streaming and intercept mode.
+    readonly removeResponseHeaders?: readonly string[];
+
     // Observe an outgoing request body before it reaches the upstream.
     onRequest?(request: IncomingMessage, body: string): void | Promise<void>;
 
