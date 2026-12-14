@@ -19,6 +19,10 @@ type Page = { contentType: string; body: Buffer; encoding?: string };
 const PAGES: Record<string, Page> = {
     "/page": { contentType: "text/html; charset=utf-8", body: Buffer.from("<p>olá</p><!-- remove me --><p>b</p>") },
     "/clean": { contentType: "text/html", body: Buffer.from("<p>no comments</p>") },
+    "/meta": {
+        contentType: "text/html",
+        body: Buffer.from('<meta charset="utf-8"><meta property="og:title" content="t"><p>m</p>')
+    },
     "/data.json": { contentType: "application/json", body: Buffer.from('{"a":"<!-- keep -->"}') },
     "/gzip": { contentType: "text/html", body: zlib.gzipSync("<p>x</p><!-- c -->"), encoding: "gzip" }
 };
@@ -52,7 +56,10 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
     );
     await new Promise<void>((resolve) => upstream.listen(UPSTREAM_PORT, "127.0.0.1", resolve));
     const dnsServer = await startFakeDnsServer(DNS_PORT, { [HOST]: "127.0.0.1" });
-    const proxy = new HttpsProxy(new OldversoHandler({ removeResponseHeaders: ["report-to", "nel", "cf-ray", "alt-svc"] }), {
+    const proxy = new HttpsProxy(new OldversoHandler({
+        removeResponseHeaders: ["report-to", "nel", "cf-ray", "alt-svc"],
+        removeMetaTags: ["og:title"]
+    }), {
         dns: [`127.0.0.1:${DNS_PORT}`],
         port: PROXY_PORT,
         intercept: true,
@@ -106,6 +113,12 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
             }
             assert.equal(response.headers["x-frame-options"], "DENY", url);
         }
+    });
+
+    await context.test("removes the listed meta tags and keeps the rest", async () => {
+        const response = await fetchThroughProxy("/meta");
+        assert.equal(response.body.toString(), '<meta charset="utf-8"><p>m</p>');
+        assert.equal(response.headers["content-length"], String(response.body.length));
     });
 
     await context.test("forwards HTML without comments unchanged", async () => {

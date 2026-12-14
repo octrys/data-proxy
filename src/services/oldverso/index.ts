@@ -10,8 +10,9 @@ const logger = Logger.getInstance("oldverso");
 const main = async (): Promise<void> => {
     const config = loadConfig();
     const oldversoConfig = loadOldversoConfig();
-    const handler = new OldversoHandler({ removeResponseHeaders: oldversoConfig.removeResponseHeaders });
+    const handler = new OldversoHandler(oldversoConfig);
     logger.log(`removing response headers => ${oldversoConfig.removeResponseHeaders.join(", ") || "none"}`);
+    logger.log(`removing meta tags => ${oldversoConfig.removeMetaTags.join(", ") || "none"}`);
     const httpProxy = new HttpProxy({ dns: config.dns, host: config.host });
     const httpsProxy = new HttpsProxy(handler, {
         dns: config.dns,
@@ -24,7 +25,7 @@ const main = async (): Promise<void> => {
     });
     await httpProxy.start();
     await httpsProxy.start();
-    logger.log(`oldverso proxy running for ${DOMAIN} (strip html comments)`);
+    logger.log(`oldverso proxy running for ${DOMAIN} (strip html comments and meta tags)`);
 };
 
 main().catch((error) => {
