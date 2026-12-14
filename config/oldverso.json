@@ -15,6 +15,14 @@
         "og:image",
         "og:url",
         "twitter:card",
-        "description"
-    ]
+        "description",
+        "tdm-policy",
+        "tdm-reservation",
+        "robots",
+        "googlebot"
+    ],
+    "title": {
+        "prefix": "",
+        "suffix": " | proxy"
+    }
 }

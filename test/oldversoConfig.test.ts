@@ -13,7 +13,7 @@ const writeConfig = (content: string): string => {
 };
 
 test("removes nothing when the file or key is missing", () => {
-    const empty = { removeResponseHeaders: [], removeMetaTags: [] };
+    const empty = { removeResponseHeaders: [], removeMetaTags: [], title: { prefix: "", suffix: "" } };
     assert.deepEqual(loadOldversoConfig(path.join(os.tmpdir(), "does-not-exist.json")), empty);
     assert.deepEqual(loadOldversoConfig(writeConfig("{}")), empty);
 });
@@ -28,10 +28,17 @@ test("normalizes meta names to trimmed lowercase", () => {
     assert.deepEqual(loadOldversoConfig(configPath).removeMetaTags, ["og:title"]);
 });
 
+test("reads title prefix and suffix as written", () => {
+    assert.deepEqual(loadOldversoConfig(writeConfig('{"title": {"suffix": " | x"}}')).title, { prefix: "", suffix: " | x" });
+    assert.deepEqual(loadOldversoConfig(writeConfig('{"title": {"prefix": "a "}}')).title, { prefix: "a ", suffix: "" });
+});
+
 test("throws on a value of the wrong type", () => {
     assert.throws(() => loadOldversoConfig(writeConfig('{"removeResponseHeaders": "nel"}')), /must be an array of strings/);
     assert.throws(() => loadOldversoConfig(writeConfig('{"removeResponseHeaders": ["nel", 1]}')), /must be an array of strings/);
     assert.throws(() => loadOldversoConfig(writeConfig('{"removeMetaTags": [true]}')), /removeMetaTags .* must be an array/);
+    assert.throws(() => loadOldversoConfig(writeConfig('{"title": "x"}')), /title .* must be an object/);
+    assert.throws(() => loadOldversoConfig(writeConfig('{"title": {"suffix": 1}}')), /title.suffix .* must be a string/);
     assert.throws(() => loadOldversoConfig(writeConfig("[]")), /must contain a JSON object/);
 });
 

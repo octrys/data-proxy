@@ -23,6 +23,7 @@ const PAGES: Record<string, Page> = {
         contentType: "text/html",
         body: Buffer.from('<meta charset="utf-8"><meta property="og:title" content="t"><p>m</p>')
     },
+    "/title": { contentType: "text/html", body: Buffer.from("<title>Home</title>") },
     "/data.json": { contentType: "application/json", body: Buffer.from('{"a":"<!-- keep -->"}') },
     "/gzip": { contentType: "text/html", body: zlib.gzipSync("<p>x</p><!-- c -->"), encoding: "gzip" }
 };
@@ -58,7 +59,8 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
     const dnsServer = await startFakeDnsServer(DNS_PORT, { [HOST]: "127.0.0.1" });
     const proxy = new HttpsProxy(new OldversoHandler({
         removeResponseHeaders: ["report-to", "nel", "cf-ray", "alt-svc"],
-        removeMetaTags: ["og:title"]
+        removeMetaTags: ["og:title"],
+        title: { prefix: "", suffix: " | proxy" }
     }), {
         dns: [`127.0.0.1:${DNS_PORT}`],
         port: PROXY_PORT,
@@ -118,6 +120,12 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
     await context.test("removes the listed meta tags and keeps the rest", async () => {
         const response = await fetchThroughProxy("/meta");
         assert.equal(response.body.toString(), '<meta charset="utf-8"><p>m</p>');
+        assert.equal(response.headers["content-length"], String(response.body.length));
+    });
+
+    await context.test("adds the configured text to the title", async () => {
+        const response = await fetchThroughProxy("/title");
+        assert.equal(response.body.toString(), "<title>Home | proxy</title>");
         assert.equal(response.headers["content-length"], String(response.body.length));
     });
 

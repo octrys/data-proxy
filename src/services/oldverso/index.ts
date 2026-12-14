@@ -13,6 +13,7 @@ const main = async (): Promise<void> => {
     const handler = new OldversoHandler(oldversoConfig);
     logger.log(`removing response headers => ${oldversoConfig.removeResponseHeaders.join(", ") || "none"}`);
     logger.log(`removing meta tags => ${oldversoConfig.removeMetaTags.join(", ") || "none"}`);
+    logger.log(`title prefix => "${oldversoConfig.title.prefix}", suffix => "${oldversoConfig.title.suffix}"`);
     const httpProxy = new HttpProxy({ dns: config.dns, host: config.host });
     const httpsProxy = new HttpsProxy(handler, {
         dns: config.dns,
