@@ -1,13 +1,12 @@
 import fs from "fs";
-import dns from "dns";
 import https from "https";
 import tls from "tls";
 import type { IncomingMessage, ServerResponse } from "http";
-import type { LookupFunction } from "net";
 import httpProxy from "http-proxy";
 import { CertManager } from "./certManager";
 import { Logger } from "./logger";
 import { close, listen } from "./serverLifecycle";
+import { createUpstreamLookup } from "./upstreamLookup";
 import { decodeWsTextFrame, type WsDirection } from "./wsFrame";
 import type { InterceptHandler } from "./interceptHandler";
 
@@ -50,10 +49,9 @@ export class HttpsProxy {
         this.verbose = options.verbose ?? false;
         this.defaultDomain = options.defaultDomain ?? "data-proxy.com";
         this.logger = Logger.getInstance(options.logPrefix ?? "https");
-        dns.setServers(options.dns);
         this.agent = new https.Agent({
             maxSockets: Infinity,
-            lookup: this.resolveUpstream
+            lookup: createUpstreamLookup(options.dns, this.logger)
         });
         this.proxy = httpProxy.createProxyServer({
             secure: false,
@@ -241,25 +239,4 @@ export class HttpsProxy {
         }
         return this.handler.ignoreRequest.test(url);
     }
-
-    // Custom lookup so the proxy resolves the real upstream IP through the
-    // configured DNS servers rather than the client's redirected resolver.
-    private readonly resolveUpstream: LookupFunction = (hostname, options, callback) => {
-        dns.resolve4(hostname, (error, addresses) => {
-            if (error) {
-                this.logger.log(`dns lookup failed for ${hostname} => ${error}`, "error");
-                callback(error, "", 4);
-                return;
-            }
-            if (addresses.length === 0) {
-                callback(new Error(`no A record for ${hostname}`), "", 4);
-                return;
-            }
-            if (options.all) {
-                callback(null, addresses.map((address) => ({ address, family: 4 })));
-                return;
-            }
-            callback(null, addresses[0], 4);
-        });
-    };
 }

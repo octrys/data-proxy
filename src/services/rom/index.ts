@@ -7,7 +7,7 @@ const logger = Logger.getInstance("rom");
 const main = async (): Promise<void> => {
     const config = loadConfig();
     const handler = new RomHandler();
-    const httpProxy = new HttpProxy({ host: config.host });
+    const httpProxy = new HttpProxy({ dns: config.dns, host: config.host });
     const httpsProxy = new HttpsProxy(handler, {
         dns: config.dns,
         host: config.host,
