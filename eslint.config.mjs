@@ -4,7 +4,7 @@ import { defineConfig } from "eslint/config";
 
 export default defineConfig([
     {
-        files: ["src/**/*.ts", "src/**/*.tsx"],
+        files: ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts"],
         plugins: {
             js,
             tseslint
