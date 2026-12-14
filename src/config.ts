@@ -21,7 +21,7 @@ export const loadConfig = (configPath = CONFIG_PATH): AppConfig => {
     if (!fs.existsSync(configPath)) {
         return DEFAULTS;
     }
-    const parsed = parseJson(configPath);
+    const parsed = readJsonFile(configPath);
     if (typeof parsed !== "object" || parsed === null) {
         return DEFAULTS;
     }
@@ -36,7 +36,8 @@ export const loadConfig = (configPath = CONFIG_PATH): AppConfig => {
     };
 };
 
-const parseJson = (configPath: string): unknown => {
+// Reads and parses a JSON config file, naming the file when it is invalid.
+export const readJsonFile = (configPath: string): unknown => {
     try {
         return JSON.parse(fs.readFileSync(configPath, "utf8"));
     } catch (error) {
