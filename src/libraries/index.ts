@@ -3,5 +3,6 @@ export { CertManager, type CertManagerOptions, type CertificatePaths } from "./c
 export { HttpProxy, type HttpProxyOptions } from "./httpProxy";
 export { HttpsProxy, type HttpsProxyOptions } from "./httpsProxy";
 export { stripHtmlComments } from "./htmlComments";
+export { removeMetaTags } from "./htmlMeta";
 export { decodeWsTextFrame, type WsDirection } from "./wsFrame";
 export type { InterceptHandler } from "./interceptHandler";
