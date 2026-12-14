@@ -1,5 +1,6 @@
 import { HttpProxy, HttpsProxy, Logger } from "../../libraries";
 import { loadConfig } from "../../config";
+import { loadOldversoConfig } from "./oldversoConfig";
 import { OldversoHandler } from "./oldversoHandler";
 
 const DOMAIN = "oldverso.com";
@@ -8,7 +9,9 @@ const logger = Logger.getInstance("oldverso");
 
 const main = async (): Promise<void> => {
     const config = loadConfig();
-    const handler = new OldversoHandler();
+    const oldversoConfig = loadOldversoConfig();
+    const handler = new OldversoHandler({ removeResponseHeaders: oldversoConfig.removeResponseHeaders });
+    logger.log(`removing response headers => ${oldversoConfig.removeResponseHeaders.join(", ") || "none"}`);
     const httpProxy = new HttpProxy({ dns: config.dns, host: config.host });
     const httpsProxy = new HttpsProxy(handler, {
         dns: config.dns,

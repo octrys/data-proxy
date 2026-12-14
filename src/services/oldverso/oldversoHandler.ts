@@ -3,23 +3,19 @@ import { Logger, stripHtmlComments, type InterceptHandler } from "../../librarie
 
 const logger = Logger.getInstance("oldverso");
 
-// Shrinks oldverso.com responses before they reach the client: drops headers
-// the browser does not need and strips HTML comments from pages. Needs the
-// proxy in intercept mode (see index.ts).
+export type OldversoHandlerOptions = {
+    removeResponseHeaders: readonly string[]; // lowercase header names, see config/oldverso.json
+};
+
+// Shrinks oldverso.com responses before they reach the client: drops the
+// configured headers and strips HTML comments from pages. Needs the proxy in
+// intercept mode (see index.ts).
 export class OldversoHandler implements InterceptHandler {
-    // Cloudflare telemetry and identification, the HTTP/3 advert (the proxy
-    // does not serve QUIC) and crawler-only signals. Security and caching
-    // headers are kept.
-    public readonly removeResponseHeaders = [
-        "report-to",
-        "nel",
-        "cf-ray",
-        "server",
-        "alt-svc",
-        "x-robots-tag",
-        "tdm-policy",
-        "tdm-reservation"
-    ];
+    public readonly removeResponseHeaders: readonly string[];
+
+    constructor(options: OldversoHandlerOptions) {
+        this.removeResponseHeaders = options.removeResponseHeaders;
+    }
 
     public onResponse(request: IncomingMessage, response: ServerResponse, _body: string, raw: Buffer): boolean {
         if (!isRewritableHtml(response, raw)) {

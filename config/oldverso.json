@@ -1,0 +1,12 @@
+{
+    "removeResponseHeaders": [
+        "report-to",
+        "nel",
+        "cf-ray",
+        "server",
+        "alt-svc",
+        "x-robots-tag",
+        "tdm-policy",
+        "tdm-reservation"
+    ]
+}

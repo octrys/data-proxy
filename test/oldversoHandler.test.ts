@@ -52,7 +52,7 @@ test("oldverso strips HTML comments through the HTTPS proxy", async (context) =>
     );
     await new Promise<void>((resolve) => upstream.listen(UPSTREAM_PORT, "127.0.0.1", resolve));
     const dnsServer = await startFakeDnsServer(DNS_PORT, { [HOST]: "127.0.0.1" });
-    const proxy = new HttpsProxy(new OldversoHandler(), {
+    const proxy = new HttpsProxy(new OldversoHandler({ removeResponseHeaders: ["report-to", "nel", "cf-ray", "alt-svc"] }), {
         dns: [`127.0.0.1:${DNS_PORT}`],
         port: PROXY_PORT,
         intercept: true,
