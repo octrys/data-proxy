@@ -31,8 +31,12 @@ test("keeps defaults for keys left out", () => {
     assert.equal(config.authBase, "http://127.0.0.1:8081");
 });
 
+test("an empty authBase is allowed and disables auth interception", () => {
+    assert.equal(loadMir4Config(writeConfig('{"authBase": ""}')).authBase, "");
+});
+
 test("throws on a value of the wrong type", () => {
     assert.throws(() => loadMir4Config(writeConfig('{"front": 123}')), /front .* must be a non-empty string/);
-    assert.throws(() => loadMir4Config(writeConfig('{"authBase": ""}')), /authBase .* must be a non-empty string/);
+    assert.throws(() => loadMir4Config(writeConfig('{"authBase": 123}')), /authBase .* must be a string/);
     assert.throws(() => loadMir4Config(writeConfig("[]")), /must contain a JSON object/);
 });

@@ -81,7 +81,9 @@ at the proxy) and sends it to our servers instead of Wemade's:
   entry points at our front (`front` in `config/mir4.json`) and guest login is
   allowed with no pending patch.
 - `/auth/*` is answered by `mir4-api`'s auth service (`authBase`), so the client
-  gets a session we issued.
+  gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
+  client get a **real** token — needed when relaying to the real front server
+  (`mir4-server`'s front proxy), which only accepts real tokens.
 
 ```bash
 # edit config/mir4.json: front = the proxy host's LAN IP

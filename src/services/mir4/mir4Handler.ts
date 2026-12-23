@@ -22,6 +22,9 @@ export class Mir4Handler implements InterceptHandler {
         const path = (request.url ?? "").split("?")[0];
 
         if (path.startsWith("/auth/")) {
+            if (this.config.authBase === "") {
+                return false; // passthrough: the client authenticates with the real server
+            }
             return this.serveAuth(path, response);
         }
         if (path.endsWith("/version/check")) {
