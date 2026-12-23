@@ -60,3 +60,36 @@ To revoke it:
 ```bash
 sudo setcap -r "$(readlink -f "$(which node)")"
 ```
+
+## Services
+
+Each service is a handler over the shared proxy. Run one with its npm script
+(`<name>:dev` to watch, `<name>:run` for the built `dist/`).
+
+| Service | Purpose |
+|---|---|
+| `rom` | ROM: Golden Age — observe and log. |
+| `oldverso` | Strip HTML comments/meta and retitle pages on `oldverso.com`. |
+| `mir4` | MIR4 — redirect the client's login to our own servers. |
+
+### mir4
+
+Intercepts the MIR4 client's login HTTP (DNS already points `*.mir4global.com`
+at the proxy) and sends it to our servers instead of Wemade's:
+
+- `version/check` and `serverinfo.json` are rewritten so every front server
+  entry points at our front (`front` in `config/mir4.json`) and guest login is
+  allowed with no pending patch.
+- `/auth/*` is answered by `mir4-api`'s auth service (`authBase`), so the client
+  gets a session we issued.
+
+```bash
+# edit config/mir4.json: front = the proxy host's LAN IP
+npm run mir4:dev
+```
+
+`front` must be the address the **client** can reach (the proxy host's LAN IP,
+port-forwarded on to `mir4-server-poc`), not `127.0.0.1`. The protocol is
+documented in `mir4-tools/docs/protocol.md`. Note: the proxy still forwards each
+intercepted request to the real upstream before our rewrite runs, so a test
+sends the client's own login request to Wemade once; use only your own account.
