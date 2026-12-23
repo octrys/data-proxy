@@ -1,3 +1,4 @@
+import fs from "fs";
 import http from "http";
 import type { IncomingMessage, ServerResponse } from "http";
 import { Logger, type InterceptHandler } from "../../libraries";
@@ -6,8 +7,9 @@ import type { Mir4Config } from "./mir4Config";
 const logger = Logger.getInstance("mir4");
 
 // Rewrites the MIR4 client's login HTTP so it leaves Wemade and comes to us:
-// version/check and serverinfo point at our front server; /auth/* is answered
-// by mir4-api. Needs the proxy in intercept mode (see index.ts).
+// version/check and serverinfo point every region at our front proxy (from
+// mir4-server's front-map.json); /auth/* is answered by mir4-api. Needs the
+// proxy in intercept mode (see index.ts).
 export class Mir4Handler implements InterceptHandler {
     // gameguard / anti-cheat / static noise: forward untouched.
     public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4)(\?|$))/i;
@@ -27,13 +29,31 @@ export class Mir4Handler implements InterceptHandler {
             }
             return this.serveAuth(path, response);
         }
+
+        const frontMap = this.loadFrontMap();
+        if (Object.keys(frontMap).length === 0) {
+            logger.log(`${path} => front map empty/missing, left unchanged`, "warn");
+            return false;
+        }
         if (path.endsWith("/version/check")) {
-            return this.rewrite(response, rewriteVersionCheck(body, this.config.front), path);
+            return this.rewrite(response, rewriteVersionCheck(body, frontMap), path);
         }
         if (path.endsWith("serverinfo.json")) {
-            return this.rewrite(response, rewriteServerInfo(body, this.config.front), path);
+            return this.rewrite(response, rewriteServerInfo(body, primaryFront(frontMap)), path);
         }
         return false;
+    }
+
+    private loadFrontMap(): Record<string, string> {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(this.config.frontMapFile, "utf8"));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                return parsed as Record<string, string>;
+            }
+        } catch (error) {
+            logger.log(`front map ${this.config.frontMapFile} => ${error}`, "warn");
+        }
+        return {};
     }
 
     // Answer /auth with mir4-api's response, ignoring the (failed) upstream call.
@@ -55,29 +75,29 @@ export class Mir4Handler implements InterceptHandler {
             return false;
         }
         writeJson(response, rewritten);
-        logger.log(`${path} => rewritten to point at ${this.config.front}`);
+        logger.log(`${path} => rewritten to our front map`);
         return true;
     }
 }
 
-// rewriteVersionCheck points every front server entry at our front and allows
-// guest login with no pending patch. Returns null if the body is not the
+// rewriteVersionCheck replaces the front server list with our region map and
+// allows guest login with no pending patch. Returns null if the body is not the
 // expected { Data: {...} } shape.
-export const rewriteVersionCheck = (body: string, front: string): string | null => {
+export const rewriteVersionCheck = (body: string, frontMap: Record<string, string>): string | null => {
     const parsed = parse(body);
     const data = (parsed as { Data?: Record<string, unknown> })?.Data;
     if (!data || typeof data !== "object") {
         return null;
     }
-    data.FrontServerURL = front;
-    data.FrontServerList = JSON.stringify(frontList(data.FrontServerList, front));
+    data.FrontServerURL = primaryFront(frontMap);
+    data.FrontServerList = JSON.stringify(frontMap);
     data.isGuestLoginAllowed = true;
     data.UpdateStatus = 0;
     return JSON.stringify(parsed);
 };
 
-// rewriteServerInfo points each per-version FrontServerUrl at our front.
-// Returns null if there is no BaseSetting array to rewrite.
+// rewriteServerInfo points each per-version FrontServerUrl at our front. Returns
+// null if there is no BaseSetting array to rewrite.
 export const rewriteServerInfo = (body: string, front: string): string | null => {
     const parsed = parse(body);
     const settings = (parsed as { BaseSetting?: unknown })?.BaseSetting;
@@ -92,15 +112,10 @@ export const rewriteServerInfo = (body: string, front: string): string | null =>
     return JSON.stringify(parsed);
 };
 
-// frontList keeps the real region codes but points them all at our front, so
-// whichever region the client picks reaches us. With no usable list, one
-// "SA1" region is returned.
-const frontList = (existing: unknown, front: string): Record<string, string> => {
-    const regions = typeof existing === "string" ? parse(existing) : null;
-    if (regions && typeof regions === "object" && !Array.isArray(regions)) {
-        return Object.fromEntries(Object.keys(regions).map((code) => [code, front]));
-    }
-    return { SA1: front };
+// primaryFront is the single-address fallback (FrontServerURL / serverinfo):
+// SA1 if present, else any region.
+const primaryFront = (frontMap: Record<string, string>): string => {
+    return frontMap.SA1 ?? Object.values(frontMap)[0] ?? "";
 };
 
 const parse = (body: string): unknown => {

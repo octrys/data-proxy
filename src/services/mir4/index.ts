@@ -11,7 +11,7 @@ const main = async (): Promise<void> => {
     const config = loadConfig();
     const mir4Config = loadMir4Config();
     const handler = new Mir4Handler(mir4Config);
-    logger.log(`front => ${mir4Config.front}, auth => ${mir4Config.authBase}`);
+    logger.log(`front map => ${mir4Config.frontMapFile}, auth => ${mir4Config.authBase || "(passthrough)"}`);
     const httpProxy = new HttpProxy({ dns: config.dns, host: config.host });
     const httpsProxy = new HttpsProxy(handler, {
         dns: config.dns,

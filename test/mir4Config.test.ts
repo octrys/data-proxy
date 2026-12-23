@@ -14,20 +14,20 @@ const writeConfig = (content: string): string => {
 
 test("uses defaults when the file is missing", () => {
     const config = loadMir4Config(path.join(os.tmpdir(), "does-not-exist.json"));
-    assert.equal(config.front, "127.0.0.1:31000");
+    assert.equal(config.frontMapFile, "../mir4-tools/resources/front-map.json");
     assert.equal(config.authBase, "http://127.0.0.1:8081");
 });
 
-test("reads front and authBase and strips a trailing slash", () => {
-    const configPath = writeConfig(JSON.stringify({ front: "10.0.0.5:31000", authBase: "http://10.0.0.5:8081/" }));
+test("reads frontMapFile and authBase and strips a trailing slash", () => {
+    const configPath = writeConfig(JSON.stringify({ frontMapFile: "/data/front-map.json", authBase: "http://10.0.0.5:8081/" }));
     const config = loadMir4Config(configPath);
-    assert.equal(config.front, "10.0.0.5:31000");
+    assert.equal(config.frontMapFile, "/data/front-map.json");
     assert.equal(config.authBase, "http://10.0.0.5:8081");
 });
 
 test("keeps defaults for keys left out", () => {
-    const config = loadMir4Config(writeConfig(JSON.stringify({ front: "10.0.0.5:31000" })));
-    assert.equal(config.front, "10.0.0.5:31000");
+    const config = loadMir4Config(writeConfig(JSON.stringify({ frontMapFile: "/data/front-map.json" })));
+    assert.equal(config.frontMapFile, "/data/front-map.json");
     assert.equal(config.authBase, "http://127.0.0.1:8081");
 });
 
@@ -36,7 +36,7 @@ test("an empty authBase is allowed and disables auth interception", () => {
 });
 
 test("throws on a value of the wrong type", () => {
-    assert.throws(() => loadMir4Config(writeConfig('{"front": 123}')), /front .* must be a non-empty string/);
+    assert.throws(() => loadMir4Config(writeConfig('{"frontMapFile": 123}')), /frontMapFile .* must be a non-empty string/);
     assert.throws(() => loadMir4Config(writeConfig('{"authBase": 123}')), /authBase .* must be a string/);
     assert.throws(() => loadMir4Config(writeConfig("[]")), /must contain a JSON object/);
 });
