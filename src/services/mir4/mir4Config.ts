@@ -11,13 +11,17 @@ export type Mir4Config = {
     // Empty means do not intercept auth: let it reach the real server, so the
     // client gets a real token (needed when relaying to the real front server).
     authBase: string;
+    // Client build the launcher is told is current (getGameVersion's
+    // ReleaseGameVersion), to install an older one. null keeps the real one.
+    releaseGameVersion: number | null;
 };
 
 const CONFIG_PATH = path.join("config", "mir4.json");
 
 const DEFAULTS: Mir4Config = {
     frontMapFile: "../mir4-tools/resources/front-map.json",
-    authBase: "http://127.0.0.1:8081"
+    authBase: "http://127.0.0.1:8081",
+    releaseGameVersion: null
 };
 
 // Loads config/mir4.json (relative to the working directory), overlaid on the
@@ -33,7 +37,8 @@ export const loadMir4Config = (configPath = CONFIG_PATH): Mir4Config => {
     const values = parsed as Record<string, unknown>;
     return {
         frontMapFile: readString(values.frontMapFile, "frontMapFile", configPath) ?? DEFAULTS.frontMapFile,
-        authBase: readAuthBase(values.authBase, configPath)
+        authBase: readAuthBase(values.authBase, configPath),
+        releaseGameVersion: readReleaseGameVersion(values.releaseGameVersion, configPath)
     };
 };
 
@@ -57,6 +62,16 @@ const readAuthBase = (value: unknown, configPath: string): string => {
         throw new Error(`authBase in ${configPath} must be a string`);
     }
     return stripTrailingSlash(value);
+};
+
+const readReleaseGameVersion = (value: unknown, configPath: string): number | null => {
+    if (value === undefined || value === null) {
+        return DEFAULTS.releaseGameVersion;
+    }
+    if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+        throw new Error(`releaseGameVersion in ${configPath} must be a positive integer or null`);
+    }
+    return value;
 };
 
 const stripTrailingSlash = (url: string): string => url.replace(/\/+$/, "");

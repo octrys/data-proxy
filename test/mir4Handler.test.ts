@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "http";
 import type { IncomingMessage, ServerResponse } from "http";
 import type { AddressInfo } from "net";
-import { Mir4Handler, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
+import { Mir4Handler, rewriteGameVersion, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
 
 const FRONT_MAP = { SA1: "192.168.0.10:31006", EU1: "192.168.0.10:31003" };
 const PRIMARY = "192.168.0.10:31006"; // SA1
@@ -56,6 +56,30 @@ test("serverinfo leaves a body with no BaseSetting", () => {
     assert.equal(rewriteServerInfo("<html>", PRIMARY), null);
 });
 
+test("getGameVersion reports the configured build and keeps the rest", () => {
+    const body = JSON.stringify({ Code: "200", ReleaseGameVersion: 197, TestGameVersion: 0 });
+    assert.deepEqual(JSON.parse(rewriteGameVersion(body, 196)!), { Code: "200", ReleaseGameVersion: 196, TestGameVersion: 0 });
+    assert.equal(rewriteGameVersion('{"Code":"500"}', 196), null);
+    assert.equal(rewriteGameVersion("not json", 196), null);
+});
+
+test("getGameVersion is rewritten only when a build is set, front map or not", async () => {
+    const request = { url: "/launcher/getGameVersion" } as IncomingMessage;
+    const body = '{"Code":"200","ReleaseGameVersion":197}';
+    let sent = "";
+    const response = {
+        removeHeader: () => undefined,
+        setHeader: () => undefined,
+        end: (buffer: Buffer) => (sent = buffer.toString())
+    } as unknown as ServerResponse;
+    const config = { frontMapFile: "", authBase: "" };
+
+    assert.equal(await new Mir4Handler({ ...config, releaseGameVersion: null }).onResponse(request, response, body), false);
+    assert.equal(sent, "");
+    assert.equal(await new Mir4Handler({ ...config, releaseGameVersion: 196 }).onResponse(request, response, body), true);
+    assert.equal(JSON.parse(sent).ReleaseGameVersion, 196);
+});
+
 test("auth forwards the client's body to mir4-api", async () => {
     let received = "";
     const authServer = http.createServer((request, response) => {
@@ -65,7 +89,7 @@ test("auth forwards the client's body to mir4-api", async () => {
     await new Promise<void>((resolve) => authServer.listen(0, "127.0.0.1", resolve));
     try {
         const { port } = authServer.address() as AddressInfo;
-        const handler = new Mir4Handler({ frontMapFile: "", authBase: `http://127.0.0.1:${port}` });
+        const handler = new Mir4Handler({ frontMapFile: "", authBase: `http://127.0.0.1:${port}`, releaseGameVersion: null });
         const request = { url: "/auth/checkAuthVerify" } as IncomingMessage;
         let sent = "";
         const response = {

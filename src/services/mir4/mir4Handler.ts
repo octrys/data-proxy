@@ -8,8 +8,9 @@ const logger = Logger.getInstance("mir4");
 
 // Rewrites the MIR4 client's login HTTP so it leaves Wemade and comes to us:
 // version/check and serverinfo point every region at our front proxy (from
-// mir4-server's front-map.json); /auth/* is answered by mir4-api. Needs the
-// proxy in intercept mode (see index.ts).
+// mir4-server's front-map.json); /auth/* is answered by mir4-api. Can also tell
+// the launcher that another client build is current. Needs the proxy in intercept
+// mode (see index.ts).
 export class Mir4Handler implements InterceptHandler {
     // gameguard / anti-cheat / static noise: forward untouched.
     public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4)(\?|$))/i;
@@ -37,16 +38,25 @@ export class Mir4Handler implements InterceptHandler {
             return this.serveAuth(path, request, response);
         }
 
+        if (path.endsWith("/launcher/getGameVersion")) {
+            const { releaseGameVersion } = this.config;
+            if (releaseGameVersion === null) {
+                return false;
+            }
+            const rewritten = rewriteGameVersion(body, releaseGameVersion);
+            return this.rewrite(response, rewritten, path, `client build ${releaseGameVersion}`);
+        }
+
         const frontMap = this.loadFrontMap();
         if (Object.keys(frontMap).length === 0) {
             logger.log(`${path} => front map empty/missing, left unchanged`, "warn");
             return false;
         }
         if (path.endsWith("/version/check")) {
-            return this.rewrite(response, rewriteVersionCheck(body, frontMap), path);
+            return this.rewrite(response, rewriteVersionCheck(body, frontMap), path, "our front map");
         }
         if (path.endsWith("serverinfo.json")) {
-            return this.rewrite(response, rewriteServerInfo(body, primaryFront(frontMap)), path);
+            return this.rewrite(response, rewriteServerInfo(body, primaryFront(frontMap)), path, "our front map");
         }
         return false;
     }
@@ -81,16 +91,27 @@ export class Mir4Handler implements InterceptHandler {
         }
     }
 
-    private rewrite(response: ServerResponse, rewritten: string | null, path: string): boolean {
+    private rewrite(response: ServerResponse, rewritten: string | null, path: string, target: string): boolean {
         if (rewritten === null) {
             logger.log(`${path} => unexpected shape, left unchanged`, "warn");
             return false;
         }
         writeJson(response, rewritten);
-        logger.log(`${path} => rewritten to our front map`);
+        logger.log(`${path} => rewritten to ${target}`);
         return true;
     }
 }
+
+// rewriteGameVersion replaces the client build the launcher installs. Returns null
+// if the body carries no ReleaseGameVersion.
+export const rewriteGameVersion = (body: string, build: number): string | null => {
+    const parsed = parse(body) as { ReleaseGameVersion?: unknown } | null;
+    if (typeof parsed?.ReleaseGameVersion !== "number") {
+        return null;
+    }
+    parsed.ReleaseGameVersion = build;
+    return JSON.stringify(parsed);
+};
 
 // rewriteVersionCheck replaces the front server list with our region map and
 // allows guest login with no pending patch. Returns null if the body is not the

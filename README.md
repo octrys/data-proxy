@@ -85,6 +85,10 @@ at the proxy) and sends it to our servers instead of Wemade's:
   gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
   client get a **real** token — needed when relaying to the real front server
   (`mir4-server`'s front proxy), which only accepts real tokens.
+- `launcher/getGameVersion` can report another client build, so the launcher
+  installs that one: set `releaseGameVersion` to its number (e.g. `196`). `null`
+  keeps the real one. It changes only the client: `version/check` still gives the
+  patch of whatever game version that client asks for.
 
 ```bash
 npm run mir4:dev   # reads config/mir4.json
