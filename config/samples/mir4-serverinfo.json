@@ -1,0 +1,11 @@
+{
+    "BaseSetting": {
+        "1.134.1": {
+            "PatchRootUrl": "https://live-dl.mir4global.com/",
+            "PatchSubPath": "live/1.134.1/",
+            "WemadeServiceLogin": "True",
+            "WemadeServiceUrl": "https://version.mir4global.com/version/check",
+            "WemadeServiceVersion": "1.134.1"
+        }
+    }
+}

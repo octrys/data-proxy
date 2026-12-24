@@ -97,7 +97,14 @@ at the proxy) and sends it to our servers instead of Wemade's:
   map is not applied to them, so put our front in `FrontServerList` yourself. They
   are read on every request, so edits need no restart; if one is missing or not
   JSON, the error is logged and the client gets the real answer. `null` turns each
-  off. Start from the real answer, which the proxy logs.
+  off. [`config/samples/`](config/samples/) has one of each, for game version
+  1.134.1 (client build 192): copy them and change
+  - `FrontServerURL` and `FrontServerList` to the addresses in your front map
+    (`FrontServerList` is JSON inside a string);
+  - `PatchSubPath`, in both files, to the patch of your version. `version/check`
+    leaves it empty for old versions, but the real `serverinfo.json` still lists
+    them, as `live/<version>/`;
+  - the version, which is the key in `BaseSetting` and `WemadeServiceVersion`.
 
 ```bash
 npm run mir4:dev   # reads config/mir4.json
