@@ -80,6 +80,15 @@ test("getGameVersion is rewritten only when a build is set, front map or not", a
     assert.equal(JSON.parse(sent).ReleaseGameVersion, 196);
 });
 
+test("client zips and patch paks are ignored, the calls we read are not", () => {
+    const { ignoreRequest } = new Mir4Handler({ frontMapFile: "", authBase: "", releaseGameVersion: null });
+    assert.match("/global-game/197/MirMobile.zip", ignoreRequest);
+    assert.match("/global-game/197/MirMobile.zip?v=1", ignoreRequest);
+    assert.match("/resource/1/a/WindowsNoEditor/Dir.UI_00_1.pak", ignoreRequest);
+    assert.doesNotMatch("/launcher/getGameVersion", ignoreRequest);
+    assert.doesNotMatch("/version/check", ignoreRequest);
+});
+
 test("auth forwards the client's body to mir4-api", async () => {
     let received = "";
     const authServer = http.createServer((request, response) => {

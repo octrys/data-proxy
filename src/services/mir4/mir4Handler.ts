@@ -12,8 +12,8 @@ const logger = Logger.getInstance("mir4");
 // the launcher that another client build is current. Needs the proxy in intercept
 // mode (see index.ts).
 export class Mir4Handler implements InterceptHandler {
-    // gameguard / anti-cheat / static noise: forward untouched.
-    public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4)(\?|$))/i;
+    // gameguard / anti-cheat / static noise / client zips and patch paks: forward untouched.
+    public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4|zip|pak)(\?|$))/i;
 
     // Client request bodies, kept until onResponse forwards them to mir4-api.
     private readonly requestBodies = new WeakMap<IncomingMessage, string>();
