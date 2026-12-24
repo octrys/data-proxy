@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import http from "http";
 import type { IncomingMessage, ServerResponse } from "http";
@@ -182,7 +183,8 @@ const parse = (body: string): unknown => {
 };
 
 // writeJson replaces the already-copied upstream head: the body changed, so
-// content-length must be reset and chunked framing dropped.
+// content-length and content-md5 (env.json carries one) must be reset and chunked
+// framing dropped.
 const writeJson = (response: ServerResponse, body: string): void => {
     const buffer = Buffer.from(body);
     response.statusCode = 200;
@@ -190,6 +192,9 @@ const writeJson = (response: ServerResponse, body: string): void => {
     response.removeHeader("content-encoding");
     response.setHeader("content-type", "application/json; charset=utf-8");
     response.setHeader("content-length", buffer.length);
+    if (response.hasHeader("content-md5")) {
+        response.setHeader("content-md5", crypto.createHash("md5").update(buffer).digest("base64"));
+    }
     response.end(buffer);
 };
 

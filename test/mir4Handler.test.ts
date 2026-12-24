@@ -4,7 +4,7 @@ import fs from "fs";
 import http from "http";
 import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
-import type { AddressInfo } from "net";
+import { Socket, type AddressInfo } from "net";
 import type { Mir4Config } from "../src/services/mir4/mir4Config";
 import { Mir4Handler, rewriteGameVersion, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
 import { makeTempDir } from "./helpers";
@@ -81,6 +81,7 @@ test("getGameVersion is rewritten only when a build is set, front map or not", a
     let sent = "";
     const response = {
         removeHeader: () => undefined,
+        hasHeader: () => false,
         setHeader: () => undefined,
         end: (buffer: Buffer) => (sent = buffer.toString())
     } as unknown as ServerResponse;
@@ -101,6 +102,7 @@ test("custom files answer version/check and serverinfo as they are", async () =>
     let sent = "";
     const response = {
         removeHeader: () => undefined,
+        hasHeader: () => false,
         setHeader: () => undefined,
         end: (buffer: Buffer) => (sent = buffer.toString())
     } as unknown as ServerResponse;
@@ -116,6 +118,22 @@ test("custom files answer version/check and serverinfo as they are", async () =>
 
     fs.writeFileSync(versionCheckFile, "{oops");
     await assert.rejects(ask("/version/check"), /check\.json is not valid JSON/);
+});
+
+test("a rewritten answer gets its own content-md5, only if it had one", async () => {
+    const serverInfoFile = path.join(makeTempDir("mir4-md5"), "info.json");
+    fs.writeFileSync(serverInfoFile, "{}");
+    const handler = new Mir4Handler({ ...CONFIG, serverInfoFile });
+    const request = { url: "/env/AOS/env.json" } as IncomingMessage;
+
+    const signed = new http.ServerResponse(new http.IncomingMessage(new Socket()));
+    signed.setHeader("content-md5", "of the real answer");
+    await handler.onResponse(request, signed, "");
+    assert.equal(signed.getHeader("content-md5"), "mZFLkyvTelC5g8XnyQrpOw=="); // md5 of "{}"
+
+    const unsigned = new http.ServerResponse(new http.IncomingMessage(new Socket()));
+    await handler.onResponse(request, unsigned, "");
+    assert.equal(unsigned.hasHeader("content-md5"), false);
 });
 
 test("client zips and patch paks are ignored, the calls we read are not", () => {
@@ -141,6 +159,7 @@ test("auth forwards the client's body to mir4-api", async () => {
         let sent = "";
         const response = {
             removeHeader: () => undefined,
+            hasHeader: () => false,
             setHeader: () => undefined,
             end: (body: Buffer) => (sent = body.toString())
         } as unknown as ServerResponse;
