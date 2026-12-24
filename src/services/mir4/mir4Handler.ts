@@ -47,12 +47,22 @@ export class Mir4Handler implements InterceptHandler {
             return this.rewrite(response, rewritten, path, `client build ${releaseGameVersion}`);
         }
 
+        const isVersionCheck = path.endsWith("/version/check");
+        const isServerInfo = /\/(serverinfo|env)\.json$/.test(path); // builds since 193 ask for env.json
+        const { versionCheckFile, serverInfoFile } = this.config;
+        if (isVersionCheck && versionCheckFile !== null) {
+            return this.rewrite(response, readCustomAnswer(versionCheckFile), path, versionCheckFile);
+        }
+        if (isServerInfo && serverInfoFile !== null) {
+            return this.rewrite(response, readCustomAnswer(serverInfoFile), path, serverInfoFile);
+        }
+
         const frontMap = this.loadFrontMap();
         if (Object.keys(frontMap).length === 0) {
             logger.log(`${path} => front map empty/missing, left unchanged`, "warn");
             return false;
         }
-        if (path.endsWith("/version/check")) {
+        if (isVersionCheck) {
             return this.rewrite(response, rewriteVersionCheck(body, frontMap), path, "our front map");
         }
         if (path.endsWith("serverinfo.json")) {
@@ -101,6 +111,18 @@ export class Mir4Handler implements InterceptHandler {
         return true;
     }
 }
+
+// readCustomAnswer is read on every request, so the file can be edited while the
+// proxy runs. Throws if it is missing or not JSON.
+const readCustomAnswer = (file: string): string => {
+    const content = fs.readFileSync(file, "utf8");
+    try {
+        JSON.parse(content);
+    } catch (error) {
+        throw new Error(`${file} is not valid JSON: ${error}`, { cause: error });
+    }
+    return content;
+};
 
 // rewriteGameVersion replaces the client build the launcher installs. Returns null
 // if the body carries no ReleaseGameVersion.

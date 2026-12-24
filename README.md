@@ -89,6 +89,13 @@ at the proxy) and sends it to our servers instead of Wemade's:
   installs that one: set `releaseGameVersion` to its number (e.g. `196`). `null`
   keeps the real one. It changes only the client: `version/check` still gives the
   patch of whatever game version that client asks for.
+- `versionCheckFile` and `serverInfoFile` are JSON files to answer with, as they
+  are, instead of the rewrites above: the first to `version/check`, the second to
+  `serverinfo.json` and `env.json` (its replacement since build 193). The front
+  map is not applied to them, so put our front in `FrontServerList` yourself. They
+  are read on every request, so edits need no restart; if one is missing or not
+  JSON, the error is logged and the client gets the real answer. `null` turns each
+  off. Start from the real answer, which the proxy logs.
 
 ```bash
 npm run mir4:dev   # reads config/mir4.json

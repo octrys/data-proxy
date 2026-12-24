@@ -1,9 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "fs";
 import http from "http";
+import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import type { AddressInfo } from "net";
+import type { Mir4Config } from "../src/services/mir4/mir4Config";
 import { Mir4Handler, rewriteGameVersion, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
+import { makeTempDir } from "./helpers";
+
+const CONFIG: Mir4Config = {
+    frontMapFile: "",
+    authBase: "",
+    releaseGameVersion: null,
+    versionCheckFile: null,
+    serverInfoFile: null
+};
 
 const FRONT_MAP = { SA1: "192.168.0.10:31006", EU1: "192.168.0.10:31003" };
 const PRIMARY = "192.168.0.10:31006"; // SA1
@@ -72,16 +84,42 @@ test("getGameVersion is rewritten only when a build is set, front map or not", a
         setHeader: () => undefined,
         end: (buffer: Buffer) => (sent = buffer.toString())
     } as unknown as ServerResponse;
-    const config = { frontMapFile: "", authBase: "" };
 
-    assert.equal(await new Mir4Handler({ ...config, releaseGameVersion: null }).onResponse(request, response, body), false);
+    assert.equal(await new Mir4Handler(CONFIG).onResponse(request, response, body), false);
     assert.equal(sent, "");
-    assert.equal(await new Mir4Handler({ ...config, releaseGameVersion: 196 }).onResponse(request, response, body), true);
+    assert.equal(await new Mir4Handler({ ...CONFIG, releaseGameVersion: 196 }).onResponse(request, response, body), true);
     assert.equal(JSON.parse(sent).ReleaseGameVersion, 196);
 });
 
+test("custom files answer version/check and serverinfo as they are", async () => {
+    const directory = makeTempDir("mir4-custom");
+    const versionCheckFile = path.join(directory, "check.json");
+    const serverInfoFile = path.join(directory, "info.json");
+    fs.writeFileSync(versionCheckFile, '{"Data": {"UpdateStatus": 1}}');
+    fs.writeFileSync(serverInfoFile, '{"BaseSetting": {}}');
+    const handler = new Mir4Handler({ ...CONFIG, versionCheckFile, serverInfoFile });
+    let sent = "";
+    const response = {
+        removeHeader: () => undefined,
+        setHeader: () => undefined,
+        end: (buffer: Buffer) => (sent = buffer.toString())
+    } as unknown as ServerResponse;
+    const ask = (url: string): Promise<boolean> => handler.onResponse({ url } as IncomingMessage, response, "{}");
+
+    assert.equal(await ask("/version/check"), true);
+    assert.equal(sent, '{"Data": {"UpdateStatus": 1}}');
+    for (const url of ["/serverinfo/AOS/serverinfo.json", "/env/AOS/env.json?ts=1"]) {
+        sent = "";
+        assert.equal(await ask(url), true);
+        assert.equal(sent, '{"BaseSetting": {}}');
+    }
+
+    fs.writeFileSync(versionCheckFile, "{oops");
+    await assert.rejects(ask("/version/check"), /check\.json is not valid JSON/);
+});
+
 test("client zips and patch paks are ignored, the calls we read are not", () => {
-    const { ignoreRequest } = new Mir4Handler({ frontMapFile: "", authBase: "", releaseGameVersion: null });
+    const { ignoreRequest } = new Mir4Handler(CONFIG);
     assert.match("/global-game/197/MirMobile.zip", ignoreRequest);
     assert.match("/global-game/197/MirMobile.zip?v=1", ignoreRequest);
     assert.match("/resource/1/a/WindowsNoEditor/Dir.UI_00_1.pak", ignoreRequest);
@@ -98,7 +136,7 @@ test("auth forwards the client's body to mir4-api", async () => {
     await new Promise<void>((resolve) => authServer.listen(0, "127.0.0.1", resolve));
     try {
         const { port } = authServer.address() as AddressInfo;
-        const handler = new Mir4Handler({ frontMapFile: "", authBase: `http://127.0.0.1:${port}`, releaseGameVersion: null });
+        const handler = new Mir4Handler({ ...CONFIG, authBase: `http://127.0.0.1:${port}` });
         const request = { url: "/auth/checkAuthVerify" } as IncomingMessage;
         let sent = "";
         const response = {

@@ -44,6 +44,14 @@ test("releaseGameVersion is off unless set to a build", () => {
     }
 });
 
+test("custom answer files are off unless set", () => {
+    const off = loadMir4Config(writeConfig('{"versionCheckFile": null}'));
+    assert.deepEqual([off.versionCheckFile, off.serverInfoFile], [null, null]);
+    const on = loadMir4Config(writeConfig('{"versionCheckFile": "a.json", "serverInfoFile": "b.json"}'));
+    assert.deepEqual([on.versionCheckFile, on.serverInfoFile], ["a.json", "b.json"]);
+    assert.throws(() => loadMir4Config(writeConfig('{"serverInfoFile": ""}')), /serverInfoFile .* must be a non-empty string/);
+});
+
 test("throws on a value of the wrong type", () => {
     assert.throws(() => loadMir4Config(writeConfig('{"frontMapFile": 123}')), /frontMapFile .* must be a non-empty string/);
     assert.throws(() => loadMir4Config(writeConfig('{"authBase": 123}')), /authBase .* must be a string/);
