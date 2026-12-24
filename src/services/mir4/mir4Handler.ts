@@ -1,0 +1,164 @@
+import fs from "fs";
+import http from "http";
+import type { IncomingMessage, ServerResponse } from "http";
+import { Logger, type InterceptHandler } from "../../libraries";
+import type { Mir4Config } from "./mir4Config";
+
+const logger = Logger.getInstance("mir4");
+
+// Rewrites the MIR4 client's login HTTP so it leaves Wemade and comes to us:
+// version/check and serverinfo point every region at our front proxy (from
+// mir4-server's front-map.json); /auth/* is answered by mir4-api. Needs the
+// proxy in intercept mode (see index.ts).
+export class Mir4Handler implements InterceptHandler {
+    // gameguard / anti-cheat / static noise: forward untouched.
+    public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4)(\?|$))/i;
+
+    // Client request bodies, kept until onResponse forwards them to mir4-api.
+    private readonly requestBodies = new WeakMap<IncomingMessage, string>();
+
+    constructor(private readonly config: Mir4Config) {}
+
+    public onRequest(request: IncomingMessage, body: string): void {
+        this.requestBodies.set(request, body);
+    }
+
+    public async onResponse(
+        request: IncomingMessage,
+        response: ServerResponse,
+        body: string
+    ): Promise<boolean> {
+        const path = (request.url ?? "").split("?")[0];
+
+        if (path.startsWith("/auth/")) {
+            if (this.config.authBase === "") {
+                return false; // passthrough: the client authenticates with the real server
+            }
+            return this.serveAuth(path, request, response);
+        }
+
+        const frontMap = this.loadFrontMap();
+        if (Object.keys(frontMap).length === 0) {
+            logger.log(`${path} => front map empty/missing, left unchanged`, "warn");
+            return false;
+        }
+        if (path.endsWith("/version/check")) {
+            return this.rewrite(response, rewriteVersionCheck(body, frontMap), path);
+        }
+        if (path.endsWith("serverinfo.json")) {
+            return this.rewrite(response, rewriteServerInfo(body, primaryFront(frontMap)), path);
+        }
+        return false;
+    }
+
+    private loadFrontMap(): Record<string, string> {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(this.config.frontMapFile, "utf8"));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                return parsed as Record<string, string>;
+            }
+        } catch (error) {
+            logger.log(`front map ${this.config.frontMapFile} => ${error}`, "warn");
+        }
+        return {};
+    }
+
+    // Answer /auth with mir4-api's response, ignoring the (failed) upstream call.
+    // The client's body goes along: its DeviceID is what identifies the account.
+    private async serveAuth(path: string, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
+        try {
+            const body = this.requestBodies.get(request);
+            if (body === undefined) {
+                throw new Error("client request body was not captured");
+            }
+            const answer = await postJson(`${this.config.authBase}${path}`, body);
+            writeJson(response, answer);
+            logger.log(`auth ${path} => served from mir4-api (${answer.length} bytes)`);
+            return true;
+        } catch (error) {
+            logger.log(`auth ${path} => mir4-api error: ${error}`, "error");
+            return false; // let the real (error) response through so the failure is visible
+        }
+    }
+
+    private rewrite(response: ServerResponse, rewritten: string | null, path: string): boolean {
+        if (rewritten === null) {
+            logger.log(`${path} => unexpected shape, left unchanged`, "warn");
+            return false;
+        }
+        writeJson(response, rewritten);
+        logger.log(`${path} => rewritten to our front map`);
+        return true;
+    }
+}
+
+// rewriteVersionCheck replaces the front server list with our region map and
+// allows guest login with no pending patch. Returns null if the body is not the
+// expected { Data: {...} } shape.
+export const rewriteVersionCheck = (body: string, frontMap: Record<string, string>): string | null => {
+    const parsed = parse(body);
+    const data = (parsed as { Data?: Record<string, unknown> })?.Data;
+    if (!data || typeof data !== "object") {
+        return null;
+    }
+    data.FrontServerURL = primaryFront(frontMap);
+    data.FrontServerList = JSON.stringify(frontMap);
+    data.isGuestLoginAllowed = true;
+    data.UpdateStatus = 0;
+    return JSON.stringify(parsed);
+};
+
+// rewriteServerInfo points each per-version FrontServerUrl at our front. Returns
+// null if there is no BaseSetting array to rewrite.
+export const rewriteServerInfo = (body: string, front: string): string | null => {
+    const parsed = parse(body);
+    const settings = (parsed as { BaseSetting?: unknown })?.BaseSetting;
+    if (!Array.isArray(settings)) {
+        return null;
+    }
+    for (const setting of settings) {
+        if (setting && typeof setting === "object" && "FrontServerUrl" in setting) {
+            (setting as Record<string, unknown>).FrontServerUrl = front;
+        }
+    }
+    return JSON.stringify(parsed);
+};
+
+// primaryFront is the single-address fallback (FrontServerURL / serverinfo):
+// SA1 if present, else any region.
+const primaryFront = (frontMap: Record<string, string>): string => {
+    return frontMap.SA1 ?? Object.values(frontMap)[0] ?? "";
+};
+
+const parse = (body: string): unknown => {
+    try {
+        return JSON.parse(body);
+    } catch {
+        return null;
+    }
+};
+
+// writeJson replaces the already-copied upstream head: the body changed, so
+// content-length must be reset and chunked framing dropped.
+const writeJson = (response: ServerResponse, body: string): void => {
+    const buffer = Buffer.from(body);
+    response.statusCode = 200;
+    response.removeHeader("transfer-encoding");
+    response.removeHeader("content-encoding");
+    response.setHeader("content-type", "application/json; charset=utf-8");
+    response.setHeader("content-length", buffer.length);
+    response.end(buffer);
+};
+
+// postJson POSTs a JSON body and returns the response body as a string.
+const postJson = (url: string, body: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const headers = { "content-type": "application/json", "content-length": Buffer.byteLength(body) };
+        const request = http.request(url, { method: "POST", headers }, (response) => {
+            const chunks: Buffer[] = [];
+            response.on("data", (chunk: Buffer) => chunks.push(chunk));
+            response.on("end", () => resolve(Buffer.concat(chunks).toString()));
+        });
+        request.on("error", reject);
+        request.end(body);
+    });
