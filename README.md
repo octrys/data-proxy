@@ -81,8 +81,8 @@ at the proxy) and sends it to our servers instead of Wemade's:
   `FrontServerList` becomes `mir4-server`'s `front-map.json` (region -> our front
   proxy, `frontMapFile` in `config/mir4.json`) and guest login is allowed with no
   pending patch.
-- `/auth/*` is answered by `mir4-api`'s auth service (`authBase`), so the client
-  gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
+- `/auth/*` is answered by `mir4-api`'s auth service (`authBase`, `http` or
+  `https`), so the client gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
   client get a **real** token — needed when relaying to the real front server
   (`mir4-server`'s front proxy), which only accepts real tokens.
 - `launcher/getGameVersion` can report another client build, so the launcher

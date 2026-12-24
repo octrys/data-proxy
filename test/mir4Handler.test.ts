@@ -2,12 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import http from "http";
+import https from "https";
 import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import { Socket, type AddressInfo } from "net";
 import type { Mir4Config } from "../src/services/mir4/mir4Config";
 import { Mir4Handler, rewriteGameVersion, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
-import { makeTempDir } from "./helpers";
+import { CertManager } from "../src/libraries";
+import { makeTempDir, writeTestCa } from "./helpers";
 
 const CONFIG: Mir4Config = {
     frontMapFile: "",
@@ -170,6 +172,38 @@ test("auth forwards the client's body to mir4-api", async () => {
         assert.equal(received, body);
         assert.equal(sent, '{"Code":"200"}');
     } finally {
+        authServer.close();
+    }
+});
+
+test("auth is forwarded to an https authBase too", async () => {
+    const caDir = makeTempDir("mir4-ca");
+    writeTestCa(caDir);
+    const { certPath, keyPath } = new CertManager({ caDir, certDir: makeTempDir("mir4-certs") }).generateCertificate("localhost");
+    const authServer = https.createServer(
+        { cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) },
+        (request, response) => response.end(request.url)
+    );
+    await new Promise<void>((resolve) => authServer.listen(0, "localhost", resolve));
+    https.globalAgent.options.ca = fs.readFileSync(path.join(caDir, "data-proxy.crt"));
+    try {
+        const { port } = authServer.address() as AddressInfo;
+        const handler = new Mir4Handler({ ...CONFIG, authBase: `https://localhost:${port}/base` });
+        const request = { url: "/auth/login" } as IncomingMessage;
+        let sent = "";
+        const response = {
+            removeHeader: () => undefined,
+            hasHeader: () => false,
+            setHeader: () => undefined,
+            end: (body: Buffer) => (sent = body.toString())
+        } as unknown as ServerResponse;
+
+        handler.onRequest(request, "{}");
+        assert.equal(await handler.onResponse(request, response, ""), true);
+        assert.equal(sent, "/base/auth/login");
+    } finally {
+        delete https.globalAgent.options.ca;
+        https.globalAgent.destroy();
         authServer.close();
     }
 });

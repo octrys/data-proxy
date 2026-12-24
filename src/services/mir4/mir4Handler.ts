@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import http from "http";
+import https from "https";
 import type { IncomingMessage, ServerResponse } from "http";
 import { Logger, type InterceptHandler } from "../../libraries";
 import type { Mir4Config } from "./mir4Config";
@@ -202,7 +203,8 @@ const writeJson = (response: ServerResponse, body: string): void => {
 const postJson = (url: string, body: string): Promise<string> =>
     new Promise((resolve, reject) => {
         const headers = { "content-type": "application/json", "content-length": Buffer.byteLength(body) };
-        const request = http.request(url, { method: "POST", headers }, (response) => {
+        const client = url.startsWith("https:") ? https : http;
+        const request = client.request(url, { method: "POST", headers }, (response) => {
             const chunks: Buffer[] = [];
             response.on("data", (chunk: Buffer) => chunks.push(chunk));
             response.on("end", () => resolve(Buffer.concat(chunks).toString()));
