@@ -7,7 +7,7 @@ import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import { Socket, type AddressInfo } from "net";
 import type { Mir4Config } from "../src/services/mir4/mir4Config";
-import { Mir4Handler, rewriteGameVersion, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
+import { Mir4Handler, rewriteGameVersion, rewriteEnv, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
 import { CertManager } from "../src/libraries";
 import { makeTempDir, writeTestCa } from "./helpers";
 
@@ -52,22 +52,30 @@ test("version/check leaves a body it does not recognise", () => {
     assert.equal(rewriteVersionCheck(JSON.stringify({ Code: "500" }), FRONT_MAP), null);
 });
 
-test("serverinfo repoints each per-version FrontServerUrl", () => {
+test("env sends every version to the version/check we intercept", () => {
     const body = JSON.stringify({
-        BaseSetting: [
-            { Version: "1.0", FrontServerUrl: "52.1.2.3:31000", WemadeServiceUrl: "https://version.mir4global.com/version/check" },
-            { Version: "2.0" }
-        ]
+        BaseSetting: {
+            "1.139.1": { WemadeServiceUrl: "https://version.mir4global.com/version/check", WemadeServiceVersion: "1.139.1" },
+            "1.140.1": { WemadeServiceUrl: "https://beta.example.com/version/check", WemadeServiceVersion: "1.140.1" },
+            "1.0": {}
+        }
     });
-    const out = JSON.parse(rewriteServerInfo(body, PRIMARY)!);
-    assert.equal(out.BaseSetting[0].FrontServerUrl, PRIMARY);
-    assert.equal(out.BaseSetting[0].WemadeServiceUrl, "https://version.mir4global.com/version/check"); // untouched
-    assert.ok(!("FrontServerUrl" in out.BaseSetting[1])); // not added where absent
+    const { BaseSetting: settings } = JSON.parse(rewriteEnv(body)!);
+    assert.equal(settings["1.139.1"].WemadeServiceUrl, "https://version.mir4global.com/version/check");
+    assert.equal(settings["1.140.1"].WemadeServiceUrl, "https://version.mir4global.com/version/check");
+    assert.equal(settings["1.140.1"].WemadeServiceVersion, "1.140.1"); // untouched
+    assert.deepEqual(settings["1.0"], {}); // not added where absent
 });
 
-test("serverinfo leaves a body with no BaseSetting", () => {
-    assert.equal(rewriteServerInfo(JSON.stringify({ other: 1 }), PRIMARY), null);
-    assert.equal(rewriteServerInfo("<html>", PRIMARY), null);
+test("env leaves a body with no BaseSetting map", () => {
+    assert.equal(rewriteEnv(JSON.stringify({ other: 1 })), null);
+    assert.equal(rewriteEnv(JSON.stringify({ BaseSetting: [] })), null);
+    assert.equal(rewriteEnv("<html>"), null);
+});
+
+test("serverinfo.json is left alone without a custom file", async () => {
+    const request = { url: "/serverinfo/AOS/serverinfo.json" } as IncomingMessage;
+    assert.equal(await new Mir4Handler(CONFIG).onResponse(request, {} as ServerResponse, '{"BaseSetting":{}}'), false);
 });
 
 test("getGameVersion reports the configured build and keeps the rest", () => {

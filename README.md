@@ -77,10 +77,12 @@ Each service is a handler over the shared proxy. Run one with its npm script
 Intercepts the MIR4 client's login HTTP (DNS already points `*.mir4global.com`
 at the proxy) and sends it to our servers instead of Wemade's:
 
-- `version/check` and `serverinfo.json` are rewritten so the client's
-  `FrontServerList` becomes `mir4-server`'s `front-map.json` (region -> our front
-  proxy, `frontMapFile` in `config/mir4.json`) and guest login is allowed with no
-  pending patch.
+- `env.json` is rewritten so every version uses the `version/check` that the proxy
+  intercepts; beta and stage versions point at another domain. Its predecessor
+  `serverinfo.json`, which builds before 193 read, is left alone.
+- `version/check` is rewritten so the client's `FrontServerList` becomes
+  `mir4-server`'s `front-map.json` (region -> our front proxy, `frontMapFile` in
+  `config/mir4.json`) and guest login is allowed with no pending patch.
 - `/auth/*` is answered by `mir4-api`'s auth service (`authBase`, `http` or
   `https`), so the client gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
   client get a **real** token — needed when relaying to the real front server

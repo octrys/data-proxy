@@ -8,11 +8,13 @@ import type { Mir4Config } from "./mir4Config";
 
 const logger = Logger.getInstance("mir4");
 
+const VERSION_CHECK_URL = "https://version.mir4global.com/version/check";
+
 // Rewrites the MIR4 client's login HTTP so it leaves Wemade and comes to us:
-// version/check and serverinfo point every region at our front proxy (from
-// mir4-server's front-map.json); /auth/* is answered by mir4-api. Can also tell
-// the launcher that another client build is current. Needs the proxy in intercept
-// mode (see index.ts).
+// env.json sends every version to the version/check we intercept, which points
+// every region at our front proxy (from mir4-server's front-map.json); /auth/* is
+// answered by mir4-api. Can also tell the launcher that another client build is
+// current. Needs the proxy in intercept mode (see index.ts).
 export class Mir4Handler implements InterceptHandler {
     // gameguard / anti-cheat / static noise / client zips and patch paks: forward untouched.
     public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4|zip|pak)(\?|$))/i;
@@ -58,19 +60,19 @@ export class Mir4Handler implements InterceptHandler {
         if (isServerInfo && serverInfoFile !== null) {
             return this.rewrite(response, readCustomAnswer(serverInfoFile), path, serverInfoFile);
         }
+        if (path.endsWith("/env.json")) {
+            return this.rewrite(response, rewriteEnv(body), path, VERSION_CHECK_URL);
+        }
+        if (!isVersionCheck) {
+            return false;
+        }
 
         const frontMap = this.loadFrontMap();
         if (Object.keys(frontMap).length === 0) {
             logger.log(`${path} => front map empty/missing, left unchanged`, "warn");
             return false;
         }
-        if (isVersionCheck) {
-            return this.rewrite(response, rewriteVersionCheck(body, frontMap), path, "our front map");
-        }
-        if (path.endsWith("serverinfo.json")) {
-            return this.rewrite(response, rewriteServerInfo(body, primaryFront(frontMap)), path, "our front map");
-        }
-        return false;
+        return this.rewrite(response, rewriteVersionCheck(body, frontMap), path, "our front map");
     }
 
     private loadFrontMap(): Record<string, string> {
@@ -153,23 +155,24 @@ export const rewriteVersionCheck = (body: string, frontMap: Record<string, strin
     return JSON.stringify(parsed);
 };
 
-// rewriteServerInfo points each per-version FrontServerUrl at our front. Returns
-// null if there is no BaseSetting array to rewrite.
-export const rewriteServerInfo = (body: string, front: string): string | null => {
+// rewriteEnv points every version's version/check at the host we intercept: beta
+// and stage versions use another domain. Returns null if there is no BaseSetting
+// map (version -> setting) to rewrite.
+export const rewriteEnv = (body: string): string | null => {
     const parsed = parse(body);
-    const settings = (parsed as { BaseSetting?: unknown })?.BaseSetting;
-    if (!Array.isArray(settings)) {
+    const settings = (parsed as { BaseSetting?: unknown } | null)?.BaseSetting;
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
         return null;
     }
-    for (const setting of settings) {
-        if (setting && typeof setting === "object" && "FrontServerUrl" in setting) {
-            (setting as Record<string, unknown>).FrontServerUrl = front;
+    for (const setting of Object.values(settings)) {
+        if (setting && typeof setting === "object" && "WemadeServiceUrl" in setting) {
+            (setting as Record<string, unknown>).WemadeServiceUrl = VERSION_CHECK_URL;
         }
     }
     return JSON.stringify(parsed);
 };
 
-// primaryFront is the single-address fallback (FrontServerURL / serverinfo):
+// primaryFront is the single-address fallback (FrontServerURL):
 // SA1 if present, else any region.
 const primaryFront = (frontMap: Record<string, string>): string => {
     return frontMap.SA1 ?? Object.values(frontMap)[0] ?? "";
