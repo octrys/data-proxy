@@ -60,3 +60,40 @@ To revoke it:
 ```bash
 sudo setcap -r "$(readlink -f "$(which node)")"
 ```
+
+## Services
+
+Each service is a handler over the shared proxy. Run one with its npm script
+(`<name>:dev` to watch, `<name>:run` for the built `dist/`).
+
+| Service | Purpose |
+|---|---|
+| `rom` | ROM: Golden Age — observe and log. |
+| `oldverso` | Strip HTML comments/meta and retitle pages on `oldverso.com`. |
+| `mir4` | MIR4 — redirect the client's login to our own servers. |
+
+### mir4
+
+Intercepts the MIR4 client's login HTTP (DNS already points `*.mir4global.com`
+at the proxy) and sends it to our servers instead of Wemade's:
+
+- `version/check` and `serverinfo.json` are rewritten so the client's
+  `FrontServerList` becomes `mir4-server`'s `front-map.json` (region -> our front
+  proxy, `frontMapFile` in `config/mir4.json`) and guest login is allowed with no
+  pending patch.
+- `/auth/*` is answered by `mir4-api`'s auth service (`authBase`), so the client
+  gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
+  client get a **real** token — needed when relaying to the real front server
+  (`mir4-server`'s front proxy), which only accepts real tokens.
+
+```bash
+npm run mir4:dev   # reads config/mir4.json
+```
+
+`frontMapFile` points at the `front-map.json` that `mir4-server`'s front proxy
+writes; it already holds the client-reachable address of each region's listener,
+so nothing is configured here twice. Start the front proxy first so the map
+exists. The protocol is documented in `mir4-tools/docs/protocol.md`. Note: the
+proxy still forwards each intercepted request to the real upstream before our
+rewrite runs, so a test sends the client's own login request to Wemade once; use
+only your own account.
