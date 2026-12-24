@@ -14,7 +14,14 @@ export class Mir4Handler implements InterceptHandler {
     // gameguard / anti-cheat / static noise: forward untouched.
     public readonly ignoreRequest = /(gameguard|UnCheater|humanverify|\.(png|jpg|jpeg|gif|css|js|dat|mp4)(\?|$))/i;
 
+    // Client request bodies, kept until onResponse forwards them to mir4-api.
+    private readonly requestBodies = new WeakMap<IncomingMessage, string>();
+
     constructor(private readonly config: Mir4Config) {}
+
+    public onRequest(request: IncomingMessage, body: string): void {
+        this.requestBodies.set(request, body);
+    }
 
     public async onResponse(
         request: IncomingMessage,
@@ -27,7 +34,7 @@ export class Mir4Handler implements InterceptHandler {
             if (this.config.authBase === "") {
                 return false; // passthrough: the client authenticates with the real server
             }
-            return this.serveAuth(path, response);
+            return this.serveAuth(path, request, response);
         }
 
         const frontMap = this.loadFrontMap();
@@ -57,9 +64,14 @@ export class Mir4Handler implements InterceptHandler {
     }
 
     // Answer /auth with mir4-api's response, ignoring the (failed) upstream call.
-    private async serveAuth(path: string, response: ServerResponse): Promise<boolean> {
+    // The client's body goes along: its DeviceID is what identifies the account.
+    private async serveAuth(path: string, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
         try {
-            const answer = await postEmpty(`${this.config.authBase}${path}`);
+            const body = this.requestBodies.get(request);
+            if (body === undefined) {
+                throw new Error("client request body was not captured");
+            }
+            const answer = await postJson(`${this.config.authBase}${path}`, body);
             writeJson(response, answer);
             logger.log(`auth ${path} => served from mir4-api (${answer.length} bytes)`);
             return true;
@@ -138,14 +150,15 @@ const writeJson = (response: ServerResponse, body: string): void => {
     response.end(buffer);
 };
 
-// postEmpty sends an empty POST and returns the response body as a string.
-const postEmpty = (url: string): Promise<string> =>
+// postJson POSTs a JSON body and returns the response body as a string.
+const postJson = (url: string, body: string): Promise<string> =>
     new Promise((resolve, reject) => {
-        const request = http.request(url, { method: "POST", headers: { "content-length": 0 } }, (response) => {
+        const headers = { "content-type": "application/json", "content-length": Buffer.byteLength(body) };
+        const request = http.request(url, { method: "POST", headers }, (response) => {
             const chunks: Buffer[] = [];
             response.on("data", (chunk: Buffer) => chunks.push(chunk));
             response.on("end", () => resolve(Buffer.concat(chunks).toString()));
         });
         request.on("error", reject);
-        request.end();
+        request.end(body);
     });

@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
+import http from "http";
+import type { IncomingMessage, ServerResponse } from "http";
+import type { AddressInfo } from "net";
+import { Mir4Handler, rewriteServerInfo, rewriteVersionCheck } from "../src/services/mir4/mir4Handler";
 
 const FRONT_MAP = { SA1: "192.168.0.10:31006", EU1: "192.168.0.10:31003" };
 const PRIMARY = "192.168.0.10:31006"; // SA1
@@ -51,4 +54,32 @@ test("serverinfo repoints each per-version FrontServerUrl", () => {
 test("serverinfo leaves a body with no BaseSetting", () => {
     assert.equal(rewriteServerInfo(JSON.stringify({ other: 1 }), PRIMARY), null);
     assert.equal(rewriteServerInfo("<html>", PRIMARY), null);
+});
+
+test("auth forwards the client's body to mir4-api", async () => {
+    let received = "";
+    const authServer = http.createServer((request, response) => {
+        request.on("data", (chunk: Buffer) => (received += chunk));
+        request.on("end", () => response.end('{"Code":"200"}'));
+    });
+    await new Promise<void>((resolve) => authServer.listen(0, "127.0.0.1", resolve));
+    try {
+        const { port } = authServer.address() as AddressInfo;
+        const handler = new Mir4Handler({ frontMapFile: "", authBase: `http://127.0.0.1:${port}` });
+        const request = { url: "/auth/checkAuthVerify" } as IncomingMessage;
+        let sent = "";
+        const response = {
+            removeHeader: () => undefined,
+            setHeader: () => undefined,
+            end: (body: Buffer) => (sent = body.toString())
+        } as unknown as ServerResponse;
+        const body = JSON.stringify({ Channel: "guest", DeviceID: "a-b-c-d-link" });
+
+        handler.onRequest(request, body);
+        assert.equal(await handler.onResponse(request, response, '{"Code":"20101"}'), true);
+        assert.equal(received, body);
+        assert.equal(sent, '{"Code":"200"}');
+    } finally {
+        authServer.close();
+    }
 });
