@@ -1,4 +1,7 @@
 {
     "frontMapFile": "../mir4-tools/resources/front-map.json",
-    "authBase": "http://127.0.0.1:8081"
+    "authBase": "http://127.0.0.1:8081",
+    "releaseGameVersion": null,
+    "versionCheckFile": null,
+    "serverInfoFile": null
 }

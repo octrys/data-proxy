@@ -77,14 +77,34 @@ Each service is a handler over the shared proxy. Run one with its npm script
 Intercepts the MIR4 client's login HTTP (DNS already points `*.mir4global.com`
 at the proxy) and sends it to our servers instead of Wemade's:
 
-- `version/check` and `serverinfo.json` are rewritten so the client's
-  `FrontServerList` becomes `mir4-server`'s `front-map.json` (region -> our front
-  proxy, `frontMapFile` in `config/mir4.json`) and guest login is allowed with no
-  pending patch.
-- `/auth/*` is answered by `mir4-api`'s auth service (`authBase`), so the client
-  gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
+- `env.json` is rewritten so every version uses the `version/check` that the proxy
+  intercepts; beta and stage versions point at another domain. Its predecessor
+  `serverinfo.json`, which builds before 193 read, is left alone.
+- `version/check` is rewritten so the client's `FrontServerList` becomes
+  `mir4-server`'s `front-map.json` (region -> our front proxy, `frontMapFile` in
+  `config/mir4.json`) and guest login is allowed with no pending patch.
+- `/auth/*` is answered by `mir4-api`'s auth service (`authBase`, `http` or
+  `https`), so the client gets a session we issued. Set `authBase` to `""` to leave auth alone and let the
   client get a **real** token — needed when relaying to the real front server
   (`mir4-server`'s front proxy), which only accepts real tokens.
+- `launcher/getGameVersion` can report another client build, so the launcher
+  installs that one: set `releaseGameVersion` to its number (e.g. `196`). `null`
+  keeps the real one. It changes only the client: `version/check` still gives the
+  patch of whatever game version that client asks for.
+- `versionCheckFile` and `serverInfoFile` are JSON files to answer with, as they
+  are, instead of the rewrites above: the first to `version/check`, the second to
+  `serverinfo.json` and `env.json` (its replacement since build 193). The front
+  map is not applied to them, so put our front in `FrontServerList` yourself. They
+  are read on every request, so edits need no restart; if one is missing or not
+  JSON, the error is logged and the client gets the real answer. `null` turns each
+  off. [`config/samples/`](config/samples/) has one of each, for game version
+  1.134.1 (client build 192): copy them and change
+  - `FrontServerURL` and `FrontServerList` to the addresses in your front map
+    (`FrontServerList` is JSON inside a string);
+  - `PatchSubPath`, in both files, to the patch of your version. `version/check`
+    leaves it empty for old versions, but the real `serverinfo.json` still lists
+    them, as `live/<version>/`;
+  - the version, which is the key in `BaseSetting` and `WemadeServiceVersion`.
 
 ```bash
 npm run mir4:dev   # reads config/mir4.json
