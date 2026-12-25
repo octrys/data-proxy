@@ -35,6 +35,23 @@ test("an empty authBase is allowed and disables auth interception", () => {
     assert.equal(loadMir4Config(writeConfig('{"authBase": ""}')).authBase, "");
 });
 
+test("releaseGameVersion is off unless set to a build", () => {
+    assert.equal(loadMir4Config(writeConfig("{}")).releaseGameVersion, null);
+    assert.equal(loadMir4Config(writeConfig('{"releaseGameVersion": null}')).releaseGameVersion, null);
+    assert.equal(loadMir4Config(writeConfig('{"releaseGameVersion": 196}')).releaseGameVersion, 196);
+    for (const value of ['"196"', "0", "1.5"]) {
+        assert.throws(() => loadMir4Config(writeConfig(`{"releaseGameVersion": ${value}}`)), /must be a positive integer/);
+    }
+});
+
+test("custom answer files are off unless set", () => {
+    const off = loadMir4Config(writeConfig('{"versionCheckFile": null}'));
+    assert.deepEqual([off.versionCheckFile, off.serverInfoFile], [null, null]);
+    const on = loadMir4Config(writeConfig('{"versionCheckFile": "a.json", "serverInfoFile": "b.json"}'));
+    assert.deepEqual([on.versionCheckFile, on.serverInfoFile], ["a.json", "b.json"]);
+    assert.throws(() => loadMir4Config(writeConfig('{"serverInfoFile": ""}')), /serverInfoFile .* must be a non-empty string/);
+});
+
 test("throws on a value of the wrong type", () => {
     assert.throws(() => loadMir4Config(writeConfig('{"frontMapFile": 123}')), /frontMapFile .* must be a non-empty string/);
     assert.throws(() => loadMir4Config(writeConfig('{"authBase": 123}')), /authBase .* must be a string/);
