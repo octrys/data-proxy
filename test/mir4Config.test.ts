@@ -14,7 +14,7 @@ const writeConfig = (content: string): string => {
 
 test("uses defaults when the file is missing", () => {
     const config = loadMir4Config(path.join(os.tmpdir(), "does-not-exist.json"));
-    assert.equal(config.frontMapFile, "../mir4-tools/resources/front-map.json");
+    assert.equal(config.frontMapFile, "../mir4/mir4-tools/resources/front-map.json");
     assert.equal(config.authBase, "http://127.0.0.1:8081");
 });
 
