@@ -23,7 +23,7 @@ export type Mir4Config = {
 const CONFIG_PATH = path.join("config", "mir4.json");
 
 const DEFAULTS: Mir4Config = {
-    frontMapFile: "../mir4-tools/resources/front-map.json",
+    frontMapFile: "../mir4/mir4-tools/resources/front-map.json",
     authBase: "http://127.0.0.1:8081",
     releaseGameVersion: null,
     versionCheckFile: null,
